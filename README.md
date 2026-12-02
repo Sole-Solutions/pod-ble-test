@@ -164,6 +164,13 @@ If a through g all pass, the pod side of the BLE link works.
 - **Run the protocol unit tests** (no hardware needed): `cd firmware/pod-protocol && cargo test`
 - **Check the decoder against the spec:** `python3 tools/pod_decode.py --self-test`
 
+## Flash storage layout
+
+The top 16 KB of the nRF54L15's non-volatile memory (`0x179000`–`0x17D000`) is reserved for BLE bonds. `memory.x` still gives the linker all 1524 KB. The reservation is defined in `firmware/pod-ble/src/storage_layout.rs`, and `build.rs` turns it into a linker check: if the firmware ever grows into that area, the build fails with `firmware image overlaps the storage region`.
+
+- To add storage (step records next), add the region in `storage_layout.rs` directly below the bonds and move `STORAGE_START` down to its start. Don't hardcode addresses anywhere else.
+- A normal `cargo run` only rewrites the firmware, so stored data survives reflashing. A full chip erase (`probe-rs erase`, or `--chip-erase`) wipes it, and phones then have to forget the pod and pair again.
+
 ## Changing the protocol
 
 If you change the step-record layout, a UUID or a command, update all three copies together, in the same commit:

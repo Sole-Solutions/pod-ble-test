@@ -22,8 +22,24 @@ nrf-mpsl = { version = "0.3", default-features = false, features = ["defmt", "cr
 bt-hci = { version = "0.10", default-features = false, features = ["defmt"] }
 
 # TrouBLE: async BLE host stack (GAP/GATT) on top of the controller
-trouble-host = { version = "0.8", default-features = false, features = ["derive", "gatt", "peripheral", "default-packet-pool", "defmt"] }
+trouble-host = { version = "0.8", default-features = false, features = ["security", "serde", "derive", "gatt", "peripheral", "default-packet-pool", "defmt"] }
 
+# Crypto for LE Secure Connections. TrouBLE's `security` feature calls `embassy-crypto`, which only
+# declares the operations; a driver crate has to provide them or linking fails. embassy-nrf has no
+# CRACEN-backed drivers yet, so this uses the software (RustCrypto) ones plus a ChaCha CSPRNG seeded
+# from CRACEN (src/csprng.rs), as TrouBLE's nRF52 security examples do. Same rev trouble-host uses.
+embassy-crypto = { git = "https://github.com/embassy-rs/embassy.git", rev = "bd35bd7a7d19147c8bcae9c2eda99b25e597294c" }
+embassy-crypto-rustcrypto = { git = "https://github.com/embassy-rs/embassy.git", rev = "bd35bd7a7d19147c8bcae9c2eda99b25e597294c", features = [
+    "embassy-crypto-aes128-ecb",
+    "embassy-crypto-aes128-cmac",
+    "embassy-crypto-p256-ecdh",
+] }
+rand_chacha = { version = "0.3", default-features = false }
+
+# Bond persistence (same crates/versions as TrouBLE's examples/apps `security` feature)
+serde = { version = "1.0.228", default-features = false, features = ["derive"] }
+sequential-storage = { version = "7.1.0", features = ["postcard"] }
+embedded-storage-async = "0.4.1"
 defmt = "1.0"
 defmt-rtt = "1.0"
 panic-probe = { version = "1.0", features = ["print-defmt"] }

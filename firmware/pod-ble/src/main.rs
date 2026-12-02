@@ -8,7 +8,14 @@
 #![no_main]
 
 mod ble;
+mod csprng;
 mod steps;
+
+// Storage addresses, shared with build.rs (which checks the image stays below them).
+// Most items are unused until bond persistence lands.
+#[allow(dead_code)]
+#[path = "storage_layout.rs"]
+mod storage;
 
 use defmt::unwrap;
 use embassy_executor::Spawner;
@@ -18,6 +25,8 @@ use nrf_sdc::mpsl::MultiprotocolServiceLayer;
 use nrf_sdc::{self as sdc, mpsl};
 use static_cell::StaticCell;
 use trouble_host::prelude::*;
+// Links the software AES/CMAC/P-256 drivers that TrouBLE's pairing code calls (see Cargo.toml).
+use embassy_crypto_rustcrypto as _;
 use {defmt_rtt as _, panic_probe as _};
 
 bind_interrupts!(struct Irqs {
@@ -74,6 +83,11 @@ async fn main(spawner: Spawner) {
     config.hfclk_source = config::HfclkSource::ExternalXtal;
     config.lfclk_source = config::LfclkSource::ExternalXtal;
     let p = embassy_nrf::init(config);
+    defmt::info!(
+        "bond storage reserved at {=u32:#x}..{=u32:#x}",
+        storage::BOND_START,
+        storage::BOND_END
+    );
 
     let mpsl_p = mpsl::Peripherals::new(
         p.GRTC_CH7,
@@ -122,6 +136,10 @@ async fn main(spawner: Spawner) {
         p.PPIB10_CH3,
     );
     let mut rng = cracen::Cracen::new_blocking(p.CRACEN);
+    // Seed the pairing CSPRNG from hardware entropy before the BLE stack exists.
+    let mut seed = [0u8; 32];
+    rng.blocking_fill_bytes(&mut seed);
+    csprng::seed(seed);
     let mut sdc_mem = sdc::Mem::<4720>::new();
     let sdc = unwrap!(build_sdc(sdc_p, &mut rng, mpsl, &mut sdc_mem));
 
